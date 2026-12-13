@@ -88,6 +88,11 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('騎乘紀錄'), findsOneWidget);
+    await tester.tap(find.byTooltip('示範軌跡回放'));
+    await tester.pumpAndSettle();
+    expect(find.text('Demo · 軌跡回放'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
 
     // 5. 切換至「安全」分頁並驗證位置分享必先彈出二次確認對話框
     await tester.tap(

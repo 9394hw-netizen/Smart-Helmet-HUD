@@ -218,7 +218,11 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     )) {
       (_, true, _) => ('警報中', Icons.warning_amber_rounded, colors.danger),
       (_, false, true) => ('副帽警報', Icons.warning_amber_rounded, colors.danger),
-      (null, _, _) => ('未連線監控', Icons.shield_outlined, scheme.onSurfaceVariant),
+      _ when !app.isLinkActive =>
+        ('尚未連線', Icons.shield_outlined, scheme.onSurfaceVariant),
+      _ when app.isLiveConnected && app.ble.isDataStale =>
+        ('資料逾時', Icons.sync_problem_rounded, colors.warning),
+      (null, _, _) => ('等待資料', Icons.shield_outlined, scheme.onSurfaceVariant),
       (final tele?, false, false) when !tele.detectEnabled => (
         '偵測已暫停',
         Icons.shield_outlined,
@@ -441,7 +445,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                     : null),
                             gpsFix: gps.location != null,
                             isStale: speedStale,
-                            subtitle: gps.location == null
+                            subtitle: gps.rejectedJump ? '定位跳動，重新確認中' : gps.location == null
                                 ? '等待 GPS 定位'
                                 : '${gps.source.labelZh} · ${gps.quality.labelZh}',
                           ),

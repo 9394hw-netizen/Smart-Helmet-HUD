@@ -19,6 +19,10 @@ flutter run
 
 公開副本排除了私人簽署、地圖金鑰與 Shorebird 發佈設定。部分線上地圖功能需要自行設定服務。iOS 真機需使用自己的簽署團隊與主程式、Widget Bundle ID。一般 Flutter 建置可以執行測試，不會取得原專案的 OTA 更新。
 
+## 試用軌跡回放
+
+Demo 模式下開啟「紀錄」，點右上角的播放圖示。範例有兩段共 12 個模擬定位點，不存入騎乘紀錄。實際紀錄至少有兩個定位點才會顯示「回放」。可以拖曳、逐點移動及重播。進入背景會暫停。
+
 ## 重現自動化測試
 
 在 macOS 或 Linux 的儲存庫根目錄執行 `bash tools/verify.sh`，即可依序跑完韌體核心、[四組警報情境](hardware.md)、中繼分析、Flutter 分析與測試。已快取相依套件時可用 `bash tools/verify.sh --offline`。腳本遇到錯誤會停止。
@@ -38,7 +42,7 @@ c++ -std=c++17 -Ifirmware/SmartHelmet_HUD_BLE_v4 firmware/tests/test_firmware_v4
 /tmp/helmet-core-test
 ```
 
-macOS 上的完整 Flutter 測試共 129 項。其他作業系統會略過 Mac 專用案例。C++ 測試在主機執行，不需燒錄安全帽。
+macOS 上的完整 Flutter 測試共 133 項。其他作業系統會略過 Mac 專用案例。C++ 測試在主機執行，不需燒錄安全帽。
 
 如已安裝 Kotlin CLI，可在專案根目錄單獨驗證 Android 探索佇列。
 

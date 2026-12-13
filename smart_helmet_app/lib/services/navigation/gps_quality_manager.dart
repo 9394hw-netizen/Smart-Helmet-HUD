@@ -99,12 +99,20 @@ class GpsQualityManager {
   GeoPoint? _lastAcceptedPoint;
   DateTime? _lastAcceptedAt;
   GeoPoint? _pendingJumpPoint;
+  DateTime? _pendingAt;
+  ActiveGpsSource? _pendingSource;
   int _consecutiveJumpRejects = 0;
 
   void resetFilter() {
     _lastAcceptedPoint = null;
     _lastAcceptedAt = null;
+    _clearPending();
+  }
+
+  void _clearPending() {
     _pendingJumpPoint = null;
+    _pendingAt = null;
+    _pendingSource = null;
     _consecutiveJumpRejects = 0;
   }
 
@@ -302,6 +310,7 @@ class GpsQualityManager {
     }
 
     if (chosenPoint == null) {
+      _clearPending();
       return ResolvedGpsState(
         location: null,
         source: ActiveGpsSource.none,
@@ -312,26 +321,34 @@ class GpsQualityManager {
       );
     }
 
+    // 使用來源時間，避免同一筆快取定位被週期性更新當成多筆。
+    final sampleAt = chosenSource == ActiveGpsSource.phoneFallback
+        ? phoneFix!.timestamp
+        : telemetry!.receivedAt;
     // 反瞬移跳點檢查：短時間內位移推算速度超過 260 km/h 視為 GPS 漂移異常點；
     // 但若連續 3 筆新座標彼此收斂一致（例如剛出隧道／室內切室外重新鎖定），則自動接受新錨點避免卡死
     if (_lastAcceptedPoint != null && _lastAcceptedAt != null) {
       final dtSec = ts.difference(_lastAcceptedAt!).inMilliseconds / 1000.0;
-      if (dtSec > 0.05 && dtSec <= 5.0) {
+      if (dtSec <= 5.0 || (_pendingSource == chosenSource && _pendingAt != null && !sampleAt.isAfter(_pendingAt!))) {
         final jumpMeters = GeoUtils.distanceMeters(_lastAcceptedPoint!, chosenPoint);
-        final impliedKmh = (jumpMeters / dtSec) * 3.6;
+        final impliedKmh = (jumpMeters / dtSec.clamp(0.05, 5.0)) * 3.6;
         if (impliedKmh > maxPlausibleSpeedKmh && jumpMeters > 80.0) {
-          final consistentWithPending = _pendingJumpPoint != null &&
-              GeoUtils.distanceMeters(_pendingJumpPoint!, chosenPoint) <= 60.0;
-          _pendingJumpPoint = chosenPoint;
-          _consecutiveJumpRejects =
-              consistentWithPending ? _consecutiveJumpRejects + 1 : 1;
+          if (_pendingSource != chosenSource || _pendingAt == null ||
+              sampleAt.isAfter(_pendingAt!)) {
+            final consistent = _pendingSource == chosenSource &&
+                _pendingJumpPoint != null &&
+                GeoUtils.distanceMeters(_pendingJumpPoint!, chosenPoint) <= 60.0;
+            _pendingAt = sampleAt;
+            _pendingSource = chosenSource;
+            _pendingJumpPoint = chosenPoint;
+            _consecutiveJumpRejects = consistent ? _consecutiveJumpRejects + 1 : 1;
+          }
           if (_consecutiveJumpRejects < 3) {
             return ResolvedGpsState(
               location: _lastAcceptedPoint,
               source: chosenSource,
               quality: GpsQualityGrade.poor,
-              speedKmh: chosenSpeed,
-              headingDeg: chosenHeading,
+
               qualityDetail: '偵測到異常 GPS 跳點 (${jumpMeters.round()}m)，已濾除',
               switchReason: '跳點保護',
               rejectedJump: true,
@@ -341,8 +358,7 @@ class GpsQualityManager {
       }
     }
 
-    _pendingJumpPoint = null;
-    _consecutiveJumpRejects = 0;
+    _clearPending();
     _lastAcceptedPoint = chosenPoint;
     _lastAcceptedAt = ts;
 

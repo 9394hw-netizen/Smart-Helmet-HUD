@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart' hide TextDirection;
 
@@ -8,7 +10,7 @@ import '../models/oled_frame.dart';
 /// 128×64 實體 SSD1306 OLED 即時鏡像元件
 /// 直接渲染 ESP32-S3 透過 BLE f65015a4 傳來的單一資料來源 `OledMirrorFrame`，
 /// 包含 2:1 實體比例、點陣發光質感、反白警示列、大字速度與完全一致的導航向量箭頭。
-class OledMirrorWidget extends StatelessWidget {
+class OledMirrorWidget extends StatefulWidget {
   final OledMirrorFrame? frame;
   final bool isConnected;
   final bool isDataStale;
@@ -21,6 +23,54 @@ class OledMirrorWidget extends StatelessWidget {
     required this.isDataStale,
     required this.isDemo,
   });
+
+  @override
+  State<OledMirrorWidget> createState() => _OledMirrorWidgetState();
+}
+
+class _OledMirrorWidgetState extends State<OledMirrorWidget> {
+  Timer? _expiry;
+  bool _expired = false;
+  OledMirrorFrame? get frame => widget.frame;
+  bool get isDemo => widget.isDemo;
+  bool get isConnected => widget.isConnected;
+  bool get isDataStale => !isDemo && (widget.isDataStale || _expired);
+
+  @override
+  void initState() {
+    super.initState();
+    _armExpiry();
+  }
+
+  @override
+  void didUpdateWidget(OledMirrorWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.frame != frame ||
+        oldWidget.isDemo != isDemo ||
+        oldWidget.isConnected != isConnected) {
+      _armExpiry();
+    }
+  }
+
+  void _armExpiry() {
+    _expiry?.cancel();
+    _expired = false;
+    final f = frame;
+    if (f == null || isDemo || !isConnected) return;
+    final remaining = f.receivedAt
+        .add(Duration(milliseconds: f.ttlMs + 1))
+        .difference(DateTime.now());
+    _expired = remaining <= Duration.zero;
+    if (!_expired) {
+      _expiry = Timer(remaining, () => setState(() => _expired = true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -73,20 +123,11 @@ class OledMirrorWidget extends StatelessWidget {
               ),
               const SizedBox(width: 6),
               if (isDemo)
-                Flexible(
-                  flex: 0,
-                  child: _miniTag('DEMO 模擬', colors.warning),
-                )
+                Flexible(flex: 0, child: _miniTag('DEMO 模擬', colors.warning))
               else if (!isConnected)
-                Flexible(
-                  flex: 0,
-                  child: _miniTag('未連線', colors.danger),
-                )
+                Flexible(flex: 0, child: _miniTag('未連線', colors.danger))
               else if (isDataStale)
-                Flexible(
-                  flex: 0,
-                  child: _miniTag('訊號逾時', colors.danger),
-                )
+                Flexible(flex: 0, child: _miniTag('訊號逾時', colors.danger))
               else if (frame != null)
                 Flexible(
                   flex: 0,
@@ -172,11 +213,11 @@ class OledMirrorWidget extends StatelessWidget {
       );
     }
 
-    if (frame == null) {
-      return const Center(
+    if (frame == null || isDataStale) {
+      return Center(
         child: Text(
-          'WAITING FOR OLED FRAME...',
-          style: TextStyle(
+          isDataStale ? '等待新畫面' : '等待 OLED 同步',
+          style: const TextStyle(
             color: AppColors.oledPixelCyan,
             fontSize: 12,
             fontFamily: 'monospace',
@@ -201,7 +242,10 @@ class OledMirrorWidget extends StatelessWidget {
     }
 
     // 依 SSD1306 對比度設定模擬視覺亮度（最低維持 0.35 確保可讀）
-    final brightnessOpacity = (0.35 + (f.contrast / 255.0) * 0.65).clamp(0.35, 1.0);
+    final brightnessOpacity = (0.35 + (f.contrast / 255.0) * 0.65).clamp(
+      0.35,
+      1.0,
+    );
 
     return Opacity(
       opacity: brightnessOpacity,
@@ -255,7 +299,8 @@ class _Oled128x64Painter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
-    final fgColor = (frame.mode == OledFrameMode.alarm ||
+    final fgColor =
+        (frame.mode == OledFrameMode.alarm ||
             frame.mode == OledFrameMode.countdown ||
             frame.mode == OledFrameMode.navExpired)
         ? AppColors.oledPixelYellow
@@ -333,12 +378,16 @@ class _Oled128x64Painter extends CustomPainter {
       drawText(frame.lines[0], 44, 0, bold: true);
       drawText(frame.heroText, 44, 13, textSize: 1.85, bold: true);
       drawText(
-        frame.lines[2].length > 14 ? frame.lines[2].substring(0, 14) : frame.lines[2],
+        frame.lines[2].length > 14
+            ? frame.lines[2].substring(0, 14)
+            : frame.lines[2],
         44,
         30,
       );
       drawText(
-        frame.lines[3].length > 14 ? frame.lines[3].substring(0, 14) : frame.lines[3],
+        frame.lines[3].length > 14
+            ? frame.lines[3].substring(0, 14)
+            : frame.lines[3],
         44,
         41,
       );
@@ -398,12 +447,18 @@ class _Oled128x64Painter extends CustomPainter {
       case NavManeuver.left:
         canvas.drawRect(r(cx + 3, y0 + 12, 5, 20), p);
         canvas.drawRect(r(x0 + 10, y0 + 12, cx - x0 - 2, 5), p);
-        canvas.drawPath(tri(x0 + 2, y0 + 14, x0 + 12, y0 + 5, x0 + 12, y0 + 23), p);
+        canvas.drawPath(
+          tri(x0 + 2, y0 + 14, x0 + 12, y0 + 5, x0 + 12, y0 + 23),
+          p,
+        );
         break;
       case NavManeuver.right:
         canvas.drawRect(r(cx - 8, y0 + 12, 5, 20), p);
         canvas.drawRect(r(cx - 8, y0 + 12, (x0 + 24) - (cx - 8), 5), p);
-        canvas.drawPath(tri(x0 + 32, y0 + 14, x0 + 22, y0 + 5, x0 + 22, y0 + 23), p);
+        canvas.drawPath(
+          tri(x0 + 32, y0 + 14, x0 + 22, y0 + 5, x0 + 22, y0 + 23),
+          p,
+        );
         break;
       case NavManeuver.slightLeft:
         canvas.drawRect(r(cx + 2, cy, 5, 14), p);
@@ -415,7 +470,10 @@ class _Oled128x64Painter extends CustomPainter {
             ..strokeWidth = 5 * sx
             ..strokeCap = StrokeCap.round,
         );
-        canvas.drawPath(tri(x0 + 5, y0 + 4, x0 + 18, y0 + 6, x0 + 8, y0 + 17), p);
+        canvas.drawPath(
+          tri(x0 + 5, y0 + 4, x0 + 18, y0 + 6, x0 + 8, y0 + 17),
+          p,
+        );
         break;
       case NavManeuver.slightRight:
         canvas.drawRect(r(cx - 7, cy, 5, 14), p);
@@ -427,13 +485,19 @@ class _Oled128x64Painter extends CustomPainter {
             ..strokeWidth = 5 * sx
             ..strokeCap = StrokeCap.round,
         );
-        canvas.drawPath(tri(x0 + 29, y0 + 4, x0 + 16, y0 + 6, x0 + 26, y0 + 17), p);
+        canvas.drawPath(
+          tri(x0 + 29, y0 + 4, x0 + 16, y0 + 6, x0 + 26, y0 + 17),
+          p,
+        );
         break;
       case NavManeuver.uTurn:
         canvas.drawRect(r(x0 + 23, y0 + 8, 5, 24), p);
         canvas.drawRect(r(x0 + 8, y0 + 5, 20, 5), p);
         canvas.drawRect(r(x0 + 8, y0 + 8, 5, 13), p);
-        canvas.drawPath(tri(x0 + 10, y0 + 29, x0 + 2, y0 + 19, x0 + 18, y0 + 19), p);
+        canvas.drawPath(
+          tri(x0 + 10, y0 + 29, x0 + 2, y0 + 19, x0 + 18, y0 + 19),
+          p,
+        );
         break;
       case NavManeuver.arrive:
         canvas.drawCircle(Offset(cx * sx, (y0 + 12) * sy), 9 * sx, p);

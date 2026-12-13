@@ -2033,36 +2033,6 @@ class _NavigationPageState extends ConsumerState<NavigationPage> {
               onPressed: () => _zoomByDelta(-1),
             ),
             const SizedBox(width: 32, child: Divider(height: 1)),
-            if (canFitRoute) ...[
-              IconButton(
-                tooltip: '全覽路線',
-                icon: const Icon(Icons.fit_screen_rounded),
-                onPressed: () => _fitRouteOverview(route, location),
-              ),
-              const SizedBox(width: 32, child: Divider(height: 1)),
-            ],
-            IconButton(
-              tooltip: mapState.layerStyle == MapLayerStyle.hybrid
-                  ? '切換標準地圖'
-                  : '切換衛星混合圖',
-              icon: Icon(
-                mapState.layerStyle == MapLayerStyle.hybrid
-                    ? Icons.layers_rounded
-                    : Icons.layers_outlined,
-              ),
-              color: mapState.layerStyle == MapLayerStyle.hybrid
-                  ? context.hudColors.info
-                  : null,
-              onPressed: mapCtrl.toggleLayerStyle,
-            ),
-            const SizedBox(width: 32, child: Divider(height: 1)),
-            IconButton(
-              tooltip: mapState.showTraffic ? '關閉即時路況' : '顯示即時路況',
-              icon: const Icon(Icons.traffic_rounded),
-              color: mapState.showTraffic ? context.hudColors.info : null,
-              onPressed: mapCtrl.toggleTraffic,
-            ),
-            const SizedBox(width: 32, child: Divider(height: 1)),
           ],
           IconButton(
             tooltip: '定位到目前位置',

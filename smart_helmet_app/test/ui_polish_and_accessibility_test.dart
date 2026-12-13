@@ -492,6 +492,8 @@ void main() {
     );
     expect(find.byTooltip('定位到目前位置'), findsOneWidget);
     expect(find.byTooltip('放大地圖'), findsOneWidget);
+    expect(find.byTooltip('切換衛星混合圖'), findsNothing);
+    expect(find.byTooltip('顯示即時路況'), findsNothing);
     expect(find.byTooltip('縮小地圖'), findsOneWidget);
 
     // 頂部雙引擎自由切換膠囊：可在 Google Maps 與 Apple 地圖之間即時切換

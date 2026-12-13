@@ -20,6 +20,7 @@ import '../../widgets/desktop_layout.dart';
 import '../../widgets/status_badges.dart';
 
 import 'ride_export.dart';
+import 'track_replay.dart';
 import 'ride_statistics_page.dart';
 
 /// 4. 騎乘紀錄、騎乘分析、停車位置記憶與事件緩衝頁 (V4.1)
@@ -92,6 +93,10 @@ class _RidesPageState extends ConsumerState<RidesPage> {
       appBar: AppBar(
         title: const Text('騎乘紀錄'),
         actions: [
+          if (app.demo)
+            IconButton(tooltip:'示範軌跡回放',icon:const Icon(Icons.play_circle_outline_rounded),
+              onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+                builder:(_)=>const TrackReplayPage.example()))),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(
@@ -667,8 +672,12 @@ class _RidesPageState extends ConsumerState<RidesPage> {
               const SizedBox(height: 14),
               Row(
                 children: [
-                  Text('軌跡預覽', style: Theme.of(context).textTheme.labelMedium),
-                  const Spacer(),
+                  Expanded(child:Align(alignment:Alignment.centerLeft,child:TextButton.icon(
+                    onPressed:()=>Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder:(_)=>TrackReplayPage(points:r.routePoints,breaks:r.routeSegmentStarts,demo:r.isDemo))),
+                    icon:const Icon(Icons.play_circle_outline_rounded),
+                    label:const Text('回放'),
+                  ))),
                   _legendDot(context.hudColors.success, '起點'),
                   const SizedBox(width: 10),
                   _legendDot(context.hudColors.danger, '終點'),
