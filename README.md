@@ -23,9 +23,13 @@ Mac 寬視窗將姿態、更新頻率和 OLED 鏡像放在儀表旁邊，方便�
 
 [手機導覽實作](smart_helmet_app/lib/widgets/compact_navigation.dart) · [Mac 儀表與鏡像](smart_helmet_app/lib/features/dashboard/dashboard_page.dart) · [介面測試](smart_helmet_app/test/ui_polish_and_accessibility_test.dart)
 
-## 一分鐘看懂軌跡回放
+## 從定位到騎乘回放
 
-<img src="docs/images/replay.png" width="230" alt="以 Flutter 測試字型渲染的 Demo 回放，顯示第 2 段與第 8 個定位點">
+| GPS 即時診斷 | 同步回放 | OLED 智慧模式 |
+|:---:|:---:|:---:|
+| [![GPS 來源與定位品質](docs/images/diagnostics.png)](docs/images/diagnostics.png) | [![移動游標、速度、姿態及 OLED 歷史畫面](docs/images/replay.png)](docs/images/replay.png) | [![安全帽智慧顯示開關](docs/images/smart.png)](docs/images/smart.png) |
+
+以上為 Flutter Demo 模式與測試字型。診斷頁只讀現有定位。回放時，速度、姿態、加速度和可用的 OLED 畫面跟著定位點切換。智慧模式會在穩定行駛後放大速度，停等時依安全帽能力顯示時間或標準 HUD。
 
 在 Demo 模式開啟「紀錄」，點右上角播放圖示。拖曳至第 6 點，再按「下一點」。游標會移到第二段的起點，但累積距離不會增加。這段空白代表沒有定位資料，直接連線會把未知路徑算入里程。
 
@@ -73,7 +77,7 @@ flowchart LR
 
 ## 驗證範圍
 
-2026-12-14 加入四入口導覽與 Mac 即時監控後，開發版及公開副本的 Flutter 測試均為 **136 / 136 通過**。公開副本兩項靜態分析皆為零問題，另通過 9 組韌體核心測試及 4 組警報模擬。
+2026-12-14 加入 GPS 診斷、同步回放與智慧模式後，開發版及公開副本的 Flutter 測試均為 **144 / 144 通過**。公開副本兩項靜態分析皆為零問題，另通過 9 組韌體核心測試及 4 組警報模擬。
 
 以下保留原版本的歷史基準。
 

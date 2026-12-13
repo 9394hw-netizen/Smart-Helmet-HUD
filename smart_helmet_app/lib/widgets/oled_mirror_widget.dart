@@ -516,3 +516,16 @@ class _Oled128x64Painter extends CustomPainter {
   bool shouldRepaint(covariant _Oled128x64Painter oldDelegate) =>
       oldDelegate.frame != frame;
 }
+
+/// 歷史畫面不訂閱 BLE、不觸發即時畫面的逾時計時器。
+class RecordedOled extends StatelessWidget {
+  const RecordedOled(this.frame,{super.key});
+  final OledMirrorFrame frame;
+  @override
+  Widget build(BuildContext context)=>ClipRRect(
+    borderRadius:BorderRadius.circular(10),
+    child:ColoredBox(color:Colors.black,child:AspectRatio(
+      aspectRatio:2,child:frame.blanked?const Center(child:Text('當時已熄屏',style:TextStyle(color:Colors.white70))):CustomPaint(painter:_Oled128x64Painter(frame:frame)),
+    )),
+  );
+}

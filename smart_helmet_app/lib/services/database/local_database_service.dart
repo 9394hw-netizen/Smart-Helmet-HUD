@@ -174,10 +174,17 @@ class LocalDatabaseService {
   }
 
   // ==================== 騎乘紀錄 CRUD ====================
+  // 長途紀錄可能含數千張畫面，先在交易之外完成編碼。
+  static Future<Map<String, Object?>> encodeFinishedRide(RideRecord ride) async {
+    if (ride.routePoints.length < 250) return ride.toDbMap();
+    return Isolate.run(() => ride.toDbMap());
+  }
+
   Future<void> finishActiveRide(RideRecord ride) async {
+    final row = await encodeFinishedRide(ride);
     final db = await _getDb();
     await db.transaction((txn) async {
-      await txn.insert('rides', ride.toDbMap());
+      await txn.insert('rides', row);
       await txn.delete('active_ride_draft', where: 'id = 1');
       await txn.delete('active_ride_track_chunks');
     });

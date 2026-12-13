@@ -11,11 +11,13 @@ import '../models/helmet_telemetry.dart';
 import '../models/nav_models.dart';
 import '../models/oled_frame.dart';
 import '../models/ride_models.dart';
+import '../models/ride_fix.dart';
 import '../services/alert/alert_service.dart';
 import '../services/background/native_session_bridge.dart';
 import '../services/ble/ble_service.dart';
 import '../services/database/local_database_service.dart';
 import '../services/device/device_manager.dart';
+import '../services/device/smart_oled.dart';
 import '../services/maps/google_maps_service.dart';
 import '../services/location/location_session_manager.dart';
 import '../services/power/power_mode_manager.dart';
@@ -281,6 +283,7 @@ class HelmetAppState {
   final DeviceSettingsState settings;
   final BleDiagnostics ble;
   final List<BleConnectedDevice> connectedHelmets;
+  final bool smartOled;
   final bool broadcastCommandsToAll;
   final SecondaryHelmetAlarm? secondaryUrgentAlarm;
   final List<DiscoveredHelmet> discoveredHelmets;
@@ -319,6 +322,7 @@ class HelmetAppState {
     this.settings = const DeviceSettingsState(),
     this.ble = const BleDiagnostics(),
     this.connectedHelmets = const [],
+    this.smartOled = false,
     this.broadcastCommandsToAll = false,
     this.secondaryUrgentAlarm,
     this.discoveredHelmets = const [],
@@ -385,6 +389,7 @@ class HelmetAppState {
     DeviceSettingsState? settings,
     BleDiagnostics? ble,
     List<BleConnectedDevice>? connectedHelmets,
+    bool? smartOled,
     bool? broadcastCommandsToAll,
     SecondaryHelmetAlarm? secondaryUrgentAlarm,
     bool clearSecondaryUrgentAlarm = false,
@@ -429,6 +434,7 @@ class HelmetAppState {
       settings: settings ?? this.settings,
       ble: ble ?? this.ble,
       connectedHelmets: connectedHelmets ?? this.connectedHelmets,
+      smartOled: smartOled ?? this.smartOled,
       broadcastCommandsToAll:
           broadcastCommandsToAll ?? this.broadcastCommandsToAll,
       secondaryUrgentAlarm: clearSecondaryUrgentAlarm
@@ -527,6 +533,8 @@ class HelmetAppController extends Notifier<HelmetAppState> {
   Timer? _gpsWatchdog;
   Future<void>? _sessionTransition;
   bool _sessionDirty = false;
+  SmartOled? _smart;
+  bool _smartWriting = false;
   bool _disposed = false;
   ({bool location, bool bluetooth})? _nativeIntent;
   DateTime? _lastPositionAt;
@@ -772,6 +780,9 @@ class HelmetAppController extends Notifier<HelmetAppState> {
       _wasBleConnected = diag.isConnected;
       _lastPrimaryDeviceId = diag.isConnected ? diag.primaryDeviceId : null;
 
+      if (!state.isDemoMode && (primaryChanged || justDisconnected)) {
+        setSmartOled(false);
+      }
       state = state.copyWith(ble: diag);
       if (justConnected && diag.deviceId != null) {
         unawaited(
@@ -973,6 +984,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
             ? '已自動恢復上次未結束的騎乘紀錄（${GeoUtils.formatDistance(recoveredRide.distanceMeters)}）'
             : null,
       );
+      if (recoveredRide != null) _syncPower();
     } catch (e) {
       if (_disposed) return;
       _appendLog('本機資料庫初始化略過: $e');
@@ -1061,6 +1073,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
       ringBufferFrozen: _eventRing.isFrozen,
     );
 
+    if (state.smartOled) unawaited(_updateSmartOled(t));
     if (lastAlarm != t.alarmState) _syncPower();
     if (lastAlarm != t.alarmState ||
         t.alarmState == HelmetAlarmState.countdown) {
@@ -1297,7 +1310,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
 
   /// 單一真相來源：嚴格控制定位與動態島，確保未導航且未打開 App／不在導航頁時零佔用
   bool get _wantsMirror => state.appInForeground &&
-      ((_tab == 0 && _dashboardMirrorVisible) ||
+      (state.activeRide != null || (_tab == 0 && _dashboardMirrorVisible) ||
           (_tab == 1 && ref.read(mapProvider).showOledPreview));
 
   void _syncPower() {
@@ -1389,6 +1402,8 @@ class HelmetAppController extends Notifier<HelmetAppState> {
     now: now,
     isMacOS: Platform.isMacOS,
   );
+
+  Duration get diagnosticFixAge => _phoneFixMaxAge;
 
   Duration get _phoneFixMaxAge => _effectivePhoneFixMaxAge();
 
@@ -1936,6 +1951,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
   }
 
   Future<void> _switchDemoMode(bool enabled) async {
+    setSmartOled(false);
     await _deviceMgr.saveDemoMode(enabled);
     if (state.navigation.isNavigating) {
       await _nav.stopNavigation(onClearOled: () async {
@@ -2052,12 +2068,80 @@ class HelmetAppController extends Notifier<HelmetAppState> {
     await _ble.reconnectAllSavedDevices();
   }
 
+  void setSmartOled(bool enabled) {
+    if (state.smartOled == enabled || (enabled && !state.isLinkActive)) return;
+    _smart = enabled ? SmartOled() : null;
+    state = state.copyWith(smartOled: enabled);
+  }
+
+  Future<void> _updateSmartOled(HelmetTelemetry t) async {
+    final policy = _smart;
+    if (policy == null || _smartWriting) return;
+    final demo = state.isDemoMode;
+    final primary = state.ble.primaryDeviceId;
+    final gps = state.gpsState;
+    final oldPhoneSpeed =
+        gps.source == ActiveGpsSource.phoneFallback &&
+        (state.phoneFix == null ||
+            t.receivedAt.difference(state.phoneFix!.timestamp).abs() >
+                const Duration(seconds: 3));
+    final target = policy.observe(
+      now: t.receivedAt,
+      current: t.oledMode,
+      speed: gps.isStale || gps.rejectedJump || oldPhoneSpeed
+          ? null
+          : gps.speedKmh,
+      clockAvailable: (demo || t.supportsExtendedOledModes) && t.gpsTimeValid,
+      blocked:
+          !t.oledOk ||
+          t.alarmState != HelmetAlarmState.armed ||
+          state.secondaryUrgentAlarm != null ||
+          t.navActive ||
+          state.navigation.isNavigating ||
+          _changingDemoMode ||
+          (!demo &&
+              (!state.isLiveConnected ||
+                  primary == null ||
+                  state.ble.isDataStale ||
+                  t.isExpiredAt(DateTime.now()) ||
+                  (t.protocolVersion >= 4 && !state.ble.authAuthorized))),
+    );
+    if (target == null) return;
+    if (demo) {
+      _sensor.applyDemoCommand(BleConstants.cmdSetOledMode, target.code);
+      return;
+    }
+    if (primary == null) return;
+    _smartWriting = true;
+    var ok = false;
+    try {
+      ok = await _ble.sendCommand(
+        BleConstants.cmdSetOledMode,
+        target.code,
+        primary,
+        false,
+      );
+    } catch (_) {
+      ok = false;
+    } finally {
+      _smartWriting = false;
+    }
+    if (!_disposed && !ok && identical(policy, _smart)) {
+      setSmartOled(false);
+      state = state.copyWith(bannerToast: '智慧顯示已暫停，請確認安全帽連線');
+    }
+  }
+
   Future<void> sendHelmetCommand(
     int cmd, [
     int arg = 0,
     String? deviceId,
     bool? broadcastAll,
   ]) async {
+    if (cmd == BleConstants.cmdSetOledMode &&
+        (deviceId == null || deviceId == state.ble.primaryDeviceId)) {
+      setSmartOled(false);
+    }
     if (state.isDemoMode) {
       _sensor.applyDemoCommand(cmd, arg);
       if (cmd == BleConstants.cmdCalibrateImu) {
@@ -2123,19 +2207,47 @@ class HelmetAppController extends Notifier<HelmetAppState> {
     DateTime fixAt, {
     HelmetTelemetry? telemetry,
   }) {
-    if (gps.rejectedJump || fixAt.isBefore(ride.startedAt)) return ride;
-    final point = gps.location;
-    if (point != null) ride = ride.recordPosition(point, fixAt);
-
-    final speed = gps.speedKmh ??
-        (gps.source != ActiveGpsSource.phoneFallback &&
-            telemetry?.gpsSpeedValid == true ? telemetry?.speedKmh : null);
-    if (speed == null ||
-        !speed.isFinite ||
-        speed < 0 ||
-        speed > GpsQualityManager.maxPlausibleSpeedKmh) {
+    if (gps.rejectedJump || gps.isStale || fixAt.isBefore(ride.startedAt)) {
       return ride;
     }
+    final point = gps.location;
+
+    final speed =
+        gps.speedKmh ??
+        (gps.source != ActiveGpsSource.phoneFallback &&
+                telemetry?.gpsSpeedValid == true
+            ? telemetry?.speedKmh
+            : null);
+    final validSpeed =
+        speed != null &&
+        speed.isFinite &&
+        speed >= 0 &&
+        speed <= GpsQualityManager.maxPlausibleSpeedKmh;
+    if (point != null) {
+      final linked =
+          ride.isDemo || (state.isLiveConnected && !state.ble.isDataStale);
+      final t = telemetry ?? state.telemetry;
+      final frame = state.oledFrame;
+      ride = ride.recordPosition(
+        RideFix.capture(
+          point,
+          elapsedMs: fixAt.difference(ride.startedAt).inMilliseconds,
+          source: gps.source.name,
+          at: fixAt,
+          speed: validSpeed ? speed : null,
+          telemetry: linked && t?.isDemo == ride.isDemo ? t : null,
+          mirror:
+              linked &&
+                  frame != null &&
+                  frame.isDemo == ride.isDemo &&
+                  frame.receivedAt.isAfter(ride.startedAt)
+              ? frame
+              : null,
+        ),
+        fixAt,
+      );
+    }
+    if (!validSpeed) return ride;
 
     var harshAccel = ride.harshAccelCount;
     var harshBrake = ride.harshBrakeCount;
@@ -2263,6 +2375,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
       activeRide: ride,
       bannerToast: '已開始記錄騎乘',
     );
+    _syncPower();
     _syncMacDesktopStatus();
     unawaited(_reconcileLocationAndSession());
   }
@@ -2346,6 +2459,7 @@ class HelmetAppController extends Notifier<HelmetAppState> {
       safetyAdvisories: _evaluateSafetyAdvisories(clearRide: true),
       bannerToast: '騎乘紀錄已儲存至本機',
     );
+    _syncPower();
     _syncMacDesktopStatus();
     unawaited(_reconcileLocationAndSession());
     if (autoParking != null) unawaited(_storeParkingSpot(autoParking, silent: true));

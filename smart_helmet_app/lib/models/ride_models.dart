@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'ride_fix.dart';
 
 import '../core/utils/geo_utils.dart';
 
@@ -46,7 +47,7 @@ class RideRecord {
     this.parkingLng,
   });
 
-  Map<String, Object?> toDbMap() => {
+  Map<String, Object?> toDbMap({bool includeSamples = true}) => {
     if (id != null) 'id': id,
     'started_at': startedAt.millisecondsSinceEpoch,
     'ended_at': endedAt?.millisecondsSinceEpoch,
@@ -56,7 +57,7 @@ class RideRecord {
     'max_speed_kmh': maxSpeedKmh,
     'alert_count': alertCount,
     'is_demo': isDemo ? 1 : 0,
-    'route_json': jsonEncode(encodeRideTrack(routePoints, routeSegmentStarts)),
+    'route_json': jsonEncode(encodeRideTrack(routePoints, routeSegmentStarts, includeSamples: includeSamples)),
     'notes': notes,
     'harsh_accel_count': harshAccelCount,
     'harsh_brake_count': harshBrakeCount,
@@ -105,11 +106,13 @@ class RideRecord {
 List<Map<String, dynamic>> encodeRideTrack(
   List<GeoPoint> points,
   Set<int> segmentStarts, {
+  bool includeSamples = true,
   bool preserveFirstSegmentStart = false,
 }) => [
   for (var i = 0; i < points.length; i++)
     {
       ...points[i].toJson(),
+      if (points[i] case final RideFix fix when includeSamples) 'sample1': fix.encodeSample(),
       if ((i > 0 || preserveFirstSegmentStart) && segmentStarts.contains(i))
         'segmentStart': true,
     },
@@ -136,7 +139,7 @@ List<Map<String, dynamic>> encodeRideTrack(
         (afterGap || (raw as Map)['segmentStart'] == true)) {
       starts.add(points.length);
     }
-    points.add(point);
+    points.add(RideFix.decode(point,(raw as Map)['sample1']));
     afterGap = false;
   }
   return (points, starts);

@@ -1,3 +1,4 @@
+import '../sensors/gps_diagnostics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -2065,6 +2066,10 @@ class _NavigationPageState extends ConsumerState<NavigationPage> {
                   );
                 },
                 child: const Text('專注騎乘'),
+              ),
+              PopupMenuItem(
+                value:()=>GpsDiagnostics.open(context),
+                child:const Text('GPS 即時診斷'),
               ),
               if (mapState.availableEngines.length > 1)
                 PopupMenuItem(

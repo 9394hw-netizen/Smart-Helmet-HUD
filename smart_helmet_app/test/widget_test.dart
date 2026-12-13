@@ -140,6 +140,17 @@ void main() {
     await tester.tap(find.text('安全帽顯示'));
     await tester.pumpAndSettle();
     expect(find.text('OLED 顯示模式'), findsOneWidget);
+    final smart = find.text('OLED 智慧模式');
+    await tester.ensureVisible(smart);
+    await tester.pumpAndSettle();
+    await tester.tap(smart);
+    await tester.pumpAndSettle();
+    expect(find.text('主帽限定 · 手動選模式會關閉'), findsOneWidget);
+    await tester.ensureVisible(find.text('大字速度').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('大字速度').last);
+    await tester.pumpAndSettle();
+    expect(find.text('主帽限定 · 手動選模式會關閉'), findsNothing);
     await tester.tap(find.byTooltip('系統效能與診斷'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));

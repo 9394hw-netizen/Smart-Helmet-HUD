@@ -483,6 +483,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   _buildBroadcastToggle(context, app, ctrl),
                   const Divider(height: 12),
                 ],
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('OLED 智慧模式'),
+                  subtitle: Text(!app.isLinkActive
+                      ? '連線後可用'
+                      : app.smartOled
+                      ? '主帽限定 · 手動選模式會關閉'
+                      : '騎乘放大速度，停等顯示時間或標準 HUD'),
+                  value: app.smartOled,
+                  onChanged: app.isLinkActive ? ctrl.setSmartOled : null,
+                ),
                 Text(
                   'OLED 顯示模式',
                   style: Theme.of(context).textTheme.labelMedium,

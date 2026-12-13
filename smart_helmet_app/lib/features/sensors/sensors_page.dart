@@ -1,3 +1,4 @@
+import 'gps_diagnostics.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,6 +26,11 @@ class SensorsPage extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('即時感測'),
         actions: [
+          IconButton(
+            tooltip: 'GPS 即時診斷',
+            onPressed: () => GpsDiagnostics.open(context),
+            icon: const Icon(Icons.satellite_alt_rounded),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 14),
             child: StatusPill(

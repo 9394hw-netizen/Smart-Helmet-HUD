@@ -408,7 +408,8 @@ class DataSyncBundle {
       }
     }
 
-    add('rides', rides, (ride) => ride.toDbMap());
+    // OLED 可能含路名及座標，新增的逐點資料只留在錄製裝置。
+    add('rides', rides, (ride) => ride.toDbMap(includeSamples: false));
     add('parkingSpots', parkingSpots, (spot) => spot.toDbMap());
     add('alerts', alerts, (alert) => alert.toDbMap()..remove('ride_id'));
     if (settings != null) {
@@ -427,7 +428,7 @@ class DataSyncBundle {
   }
 
   Map<String, dynamic> toJson() => {
-    'rides': rides.map((r) => r.toDbMap()..remove('id')).toList(),
+    'rides': rides.map((r) => r.toDbMap(includeSamples: false)..remove('id')).toList(),
     'parkingSpots': parkingSpots.map((p) => p.toDbMap()..remove('id')).toList(),
     'alerts': alerts.map((a) => a.toDbMap()..remove('id')).toList(),
     if (settings != null) 'settings': settings!.toJson(),

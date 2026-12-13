@@ -4,7 +4,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/utils/geo_utils.dart';
 
-/// 原始紀錄未保存逐點時間。依點序重播，不推算時速或跨越斷訊區段。
+import '../../models/ride_fix.dart';
+import '../../models/helmet_telemetry.dart';
+import '../../models/oled_frame.dart';
+import 'replay_sample_panel.dart';
+
+/// 新紀錄依經過時間重播，缺少時間戳的紀錄沿用點序。
+
 class ReplayTrack {
   final List<GeoPoint> points;
   final Set<int> breaks;
@@ -12,6 +18,34 @@ class ReplayTrack {
   final List<int> segments = [];
   final List<Offset> offsets = [];
   late final Rect bounds;
+  late final List<int> times;
+  bool get timed => times.isNotEmpty;
+  double progress(int i) => timed
+      ? (times[i] - times.first) / (times.last - times.first)
+      : i / (points.length - 1);
+  int index(double value) {
+    if (!timed) return (value * (points.length - 1)).round();
+    final target = times.first + (value * (times.last - times.first)).round();
+    var lo = 0, hi = times.length;
+    while (lo + 1 < hi) {
+      final mid = (lo + hi) ~/ 2;
+      if (times[mid] <= target) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return lo;
+  }
+
+  bool inGap(double value, int i) =>
+      timed &&
+      breaks.contains(i + 1) &&
+      (value - progress(i)) * (times.last - times.first) > 1000;
+
+  Duration duration(int rate) => timed
+      ? Duration(milliseconds: ((times.last - times.first) / rate).ceil())
+      : Duration(seconds: points.length.clamp(6, 45));
 
   ReplayTrack(this.points, this.breaks) : assert(points.length >= 2) {
     final scale = math.cos(points.first.lat * math.pi / 180);
@@ -35,6 +69,12 @@ class ReplayTrack {
       segments.add(segment);
     }
     bounds = box;
+    final stamps = points.whereType<RideFix>().map((e) => e.elapsedMs).toList();
+    times =
+        stamps.length == points.length &&
+            !stamps.indexed.any((e) => e.$1 > 0 && e.$2 <= stamps[e.$1 - 1])
+        ? stamps
+        : const [];
   }
 
   Offset project(int i, Size size) {
@@ -50,16 +90,18 @@ class TrackReplayPage extends StatefulWidget {
   final List<GeoPoint> points;
   final Set<int> breaks;
   final bool demo;
+  final bool _example;
   const TrackReplayPage({
     super.key,
     required this.points,
     required this.breaks,
     required this.demo,
-  });
+  }) : _example = false;
 
   // 純記憶體的示範軌跡，不啟動定位、藍牙、同步或寫入資料庫。
   const TrackReplayPage.example({super.key})
-    : demo = true,
+    : _example = true,
+      demo = true,
       breaks = const {6},
       points = const [
         GeoPoint(0, 0),
@@ -82,10 +124,57 @@ class TrackReplayPage extends StatefulWidget {
 
 class _TrackReplayPageState extends State<TrackReplayPage>
     with SingleTickerProviderStateMixin {
-  late final track = ReplayTrack(widget.points, widget.breaks);
+  List<GeoPoint> _demoFixes() => [
+    for (final (i, p) in widget.points.indexed)
+      RideFix(
+        p.lat,
+        p.lng,
+        elapsedMs: i * 1000,
+        source: 'demoSimulated',
+        speed: 24 + i * 2.0,
+        roll: (i - 5) * 2.0,
+        pitch: i / 5,
+        ax: (i - 5) / 50,
+        ay: 0.02,
+        az: 1,
+        alarm: HelmetAlarmState.armed,
+        frame: OledMirrorFrame(
+          seq: i,
+          mode: OledFrameMode.bigSpeed,
+          navIcon: NavManeuver.none,
+          invertedHeader: false,
+          blanked: false,
+          bigHero: true,
+          navSplit: false,
+          bleConnected: false,
+          contrast: 200,
+          heroText: '${24 + i * 2}',
+          heroUnit: 'km/h',
+          lines: const ['DEMO', '', '', '', '', 'SIMULATED'],
+          receivedAt: DateTime.fromMillisecondsSinceEpoch(0),
+          isDemo: true,
+        ),
+      ),
+  ];
+  // 只有切到另一個定位點才重建資料卡和歷史 OLED。
+  RideFix? _shownFix;
+  Widget? _shownPanel;
+  Widget _sample(RideFix fix) {
+    if (!identical(_shownFix, fix)) {
+      _shownFix = fix;
+      _shownPanel = RepaintBoundary(child: ReplaySamplePanel(fix));
+    }
+    return _shownPanel!;
+  }
+
+  int rate = 1;
+  late final track = ReplayTrack(
+    widget._example ? _demoFixes() : widget.points,
+    widget.breaks,
+  );
   late final player = AnimationController(
     vsync: this,
-    duration: Duration(seconds: widget.points.length.clamp(6, 45)),
+    duration: track.duration(rate),
   );
   late final AppLifecycleListener lifecycle;
   void _pause() {
@@ -110,7 +199,32 @@ class _TrackReplayPageState extends State<TrackReplayPage>
     final scheme = Theme.of(context).colorScheme;
     final last = track.points.length - 1;
     return Scaffold(
-      appBar: AppBar(title: Text(widget.demo ? 'Demo · 軌跡回放' : '軌跡回放')),
+      appBar: AppBar(
+        title: Text(widget.demo ? 'Demo · 軌跡回放' : '軌跡回放'),
+        actions: [
+          if (track.timed)
+            PopupMenuButton<int>(
+              tooltip: '播放速度',
+              initialValue: rate,
+              onSelected: (r) {
+                final running = player.isAnimating;
+                setState(() {
+                  rate = r;
+                  player.duration = track.duration(r);
+                  if (running) player.forward(from: player.value);
+                });
+              },
+              itemBuilder: (_) => [
+                for (final r in [1, 4, 16, 60])
+                  PopupMenuItem(value: r, child: Text('$r×')),
+              ],
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Text('$rate×'),
+              ),
+            ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -120,10 +234,10 @@ class _TrackReplayPageState extends State<TrackReplayPage>
               padding: const EdgeInsets.all(16),
               children: [
                 SizedBox(
-                  height: (MediaQuery.sizeOf(context).height * .45).clamp(
-                    180,
-                    500,
-                  ),
+                  height:
+                      (MediaQuery.sizeOf(context).height *
+                              (track.timed ? 0.30 : 0.45))
+                          .clamp(180, 500),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
                       color: scheme.surfaceContainerLow,
@@ -146,7 +260,7 @@ class _TrackReplayPageState extends State<TrackReplayPage>
                 AnimatedBuilder(
                   animation: player,
                   builder: (context, _) {
-                    final i = (player.value * last).round();
+                    final i = track.index(player.value);
                     return Column(
                       children: [
                         Wrap(
@@ -167,7 +281,7 @@ class _TrackReplayPageState extends State<TrackReplayPage>
                         Slider(
                           value: player.value,
                           semanticFormatterCallback: (v) =>
-                              '第 ${(v * last).round() + 1} 點',
+                              '第 ${track.index(v) + 1} 點',
                           onChangeStart: (_) => _pause(),
                           onChanged: (v) => player.value = v,
                         ),
@@ -178,7 +292,7 @@ class _TrackReplayPageState extends State<TrackReplayPage>
                               tooltip: '上一點',
                               onPressed: i == 0
                                   ? null
-                                  : () => player.value = (i - 1) / last,
+                                  : () => player.value = track.progress(i - 1),
                               icon: const Icon(Icons.skip_previous_rounded),
                             ),
                             FilledButton.icon(
@@ -210,18 +324,22 @@ class _TrackReplayPageState extends State<TrackReplayPage>
                               tooltip: '下一點',
                               onPressed: i == last
                                   ? null
-                                  : () => player.value = (i + 1) / last,
+                                  : () => player.value = track.progress(i + 1),
                               icon: const Icon(Icons.skip_next_rounded),
                             ),
                           ],
                         ),
+                        if (track.inGap(player.value, i))
+                          const Text('定位中斷，等待下一段')
+                        else if (track.points[i] case final RideFix fix)
+                          _sample(fix),
                       ],
                     );
                   },
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  '依定位點順序播放，分段間不計距離。',
+                  track.timed ? '依實際時間間隔播放，分段間不計距離。' : '依定位點順序播放，分段間不計距離。',
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
@@ -282,10 +400,9 @@ class _Cursor extends CustomPainter {
   _Cursor(this.track, this.scheme, this.player) : super(repaint: player);
   @override
   void paint(Canvas canvas, Size size) {
-    final p = track.project(
-      (player.value * (track.points.length - 1)).round(),
-      size,
-    );
+    final index = track.index(player.value);
+    if (track.inGap(player.value, index)) return;
+    final p = track.project(index, size);
     canvas.drawCircle(
       p,
       16,
