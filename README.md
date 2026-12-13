@@ -13,6 +13,16 @@
 
 以上畫面由 Flutter Demo 模式渲染，使用模擬資料與測試字型。點選各圖可以放大。
 
+## 同一套系統，兩種操作方式
+
+手機把常用操作放在「首頁、導航、紀錄、我的」。從「我的」切換設定、感測與安全。主帽或副帽發出緊急警報時，第四格會改為「警報」，點一下就能進入安全頁。
+
+Mac 寬視窗將姿態、更新頻率和 OLED 鏡像放在儀表旁邊，方便對照安全帽收到的資訊。下圖為 Flutter 測試環境渲染的 Demo 畫面，數值均為模擬資料。
+
+[![Mac 儀表與即時監控](docs/images/mac.png)](docs/images/mac.png)
+
+[手機導覽實作](smart_helmet_app/lib/widgets/compact_navigation.dart) · [Mac 儀表與鏡像](smart_helmet_app/lib/features/dashboard/dashboard_page.dart) · [介面測試](smart_helmet_app/test/ui_polish_and_accessibility_test.dart)
+
 ## 一分鐘看懂軌跡回放
 
 <img src="docs/images/replay.png" width="230" alt="以 Flutter 測試字型渲染的 Demo 回放，顯示第 2 段與第 8 個定位點">
@@ -63,7 +73,9 @@ flowchart LR
 
 ## 驗證範圍
 
-2026-12-14 加入回放和時效檢查後，開發版及公開副本的 Flutter 測試均為 **133 / 133 通過**。公開副本兩項靜態分析皆為零問題，另通過 9 組韌體核心測試及 4 組警報模擬。
+2026-12-14 加入四入口導覽與 Mac 即時監控後，開發版及公開副本的 Flutter 測試均為 **136 / 136 通過**。公開副本兩項靜態分析皆為零問題，另通過 9 組韌體核心測試及 4 組警報模擬。
+
+以下保留原版本的歷史基準。
 
 App **4.5.2+23** · 韌體 **4.4.0** · 2026-12-12
 

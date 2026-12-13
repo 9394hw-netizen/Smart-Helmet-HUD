@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/constants/ble_constants.dart';
+import 'widgets/compact_navigation.dart';
 import 'core/theme/app_theme.dart';
 import 'features/dashboard/dashboard_page.dart';
 import 'features/navigation/navigation_page.dart';
@@ -463,8 +464,8 @@ class _MainShellState extends ConsumerState<_MainShell>
     }
 
     final screenWidth = MediaQuery.sizeOf(context).width;
-    final useTabletRail =
-        defaultTargetPlatform != TargetPlatform.macOS && screenWidth >= 840;
+    final useTabletRail = screenWidth >= 840;
+    final showSections = !useTabletRail && CompactNavigation.tools.containsKey(_index);
 
     return PopScope(
       canPop: false,
@@ -475,34 +476,48 @@ class _MainShellState extends ConsumerState<_MainShell>
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: systemOverlayStyle,
         child: Scaffold(
-          body: useTabletRail
-              ? Row(
-                  children: [
-                    NavigationRail(
-                      extended: screenWidth >= 1120,
-                      minExtendedWidth: 204,
-                      minWidth: 76,
-                      selectedIndex: _index,
-                      onDestinationSelected: _selectTab,
-                      labelType: screenWidth >= 1120
-                          ? NavigationRailLabelType.none
-                          : NavigationRailLabelType.all,
-                      scrollable: true,
-                      backgroundColor: Theme.of(context).colorScheme.surface,
-                      destinations: [
-                        for (final destination in destinations)
-                          NavigationRailDestination(
-                            icon: destination.icon,
-                            selectedIcon: destination.selectedIcon,
-                            label: Text(destination.label),
-                          ),
-                      ],
-                    ),
-                    const VerticalDivider(width: 1, thickness: 1),
-                    Expanded(child: content),
+          body: Row(
+            children: [
+              if (useTabletRail) ...[
+                NavigationRail(
+                  extended: screenWidth >= 1120,
+                  minExtendedWidth: 204,
+                  minWidth: 76,
+                  selectedIndex: _index,
+                  onDestinationSelected: _selectTab,
+                  labelType: screenWidth >= 1120
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
+                  scrollable: true,
+                  backgroundColor: Theme.of(context).colorScheme.surface,
+                  destinations: [
+                    for (final destination in destinations)
+                      NavigationRailDestination(
+                        icon: destination.icon,
+                        selectedIcon: destination.selectedIcon,
+                        label: Text(destination.label),
+                      ),
                   ],
-                )
-              : content,
+                ),
+                const VerticalDivider(width: 1, thickness: 1),
+              ],
+              Expanded(
+                child: Column(
+                  children: [
+                    if (showSections)
+                      DeviceSections(page: _index, selectPage: _selectTab),
+                    Expanded(
+                      child: MediaQuery.removePadding(
+                        context: context,
+                        removeTop: showSections,
+                        child: content,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
           bottomNavigationBar: useTabletRail
               ? null
               : DecoratedBox(
@@ -516,11 +531,10 @@ class _MainShellState extends ConsumerState<_MainShell>
                       ),
                     ),
                   ),
-                  child: NavigationBar(
-                    selectedIndex: _index,
-                    onDestinationSelected: _selectTab,
-                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                    destinations: destinations,
+                  child: CompactNavigation(
+                    page: _index,
+                    urgent: hasUrgentAlert,
+                    selectPage: _selectTab,
                   ),
                 ),
         ),

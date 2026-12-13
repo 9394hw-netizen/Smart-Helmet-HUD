@@ -245,7 +245,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('設定'),
+        matching: find.text('我的'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 250));
@@ -273,7 +273,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('儀表'),
+        matching: find.text('首頁'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 250));

@@ -600,7 +600,7 @@ void main() {
       expect(region.value.systemNavigationBarColor, Colors.transparent);
 
       // 切換到「設定」分頁
-      await tester.tap(find.text('設定'));
+      await tester.tap(find.text('我的'));
       await tester.pumpAndSettle();
       expect(find.text('裝置與系統設定'), findsOneWidget);
 

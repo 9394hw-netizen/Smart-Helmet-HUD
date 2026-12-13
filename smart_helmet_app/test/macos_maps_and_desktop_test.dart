@@ -99,9 +99,19 @@ void main() {
     final rail = find.byType(NavigationRail);
     expect(rail, findsOneWidget);
     expect(find.text('HUD Desktop'), findsOneWidget);
+    expect(find.text('即時監控'), findsOneWidget);
+    expect(find.text('OLED 128×64 即時鏡像'), findsOneWidget);
+    expect(find.text('更新頻率'), findsOneWidget);
     expect(find.text('出發前檢查'), findsWidgets);
     expect(tester.takeException(), isNull);
 
+    tester.view.physicalSize = const Size(1000, 820);
+    await tester.pumpAndSettle();
+    expect(find.text('即時監控'), findsNothing);
+    expect(find.text('OLED 128×64 即時鏡像'), findsNothing);
+    tester.view.physicalSize = const Size(1280, 820);
+    await tester.pumpAndSettle();
+    expect(find.text('OLED 128×64 即時鏡像'), findsOneWidget);
     // 切至感測頁驗證寬視窗雙欄折線圖無溢位
     await tester.tap(find.descendant(of: rail, matching: find.text('感測')));
     await tester.pump(const Duration(milliseconds: 250));

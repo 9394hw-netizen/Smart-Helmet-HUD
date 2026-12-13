@@ -69,12 +69,11 @@ void main() {
     expect(find.text('在 Google Maps 開啟'), findsNothing);
 
     // 3. 切換至「感測」分頁
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('感測'),
-      ),
-    );
+    await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.text('我的'),
+    ));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('感測'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('即時感測'), findsOneWidget);
     expect(find.text('加速度 (g)'), findsOneWidget);
@@ -95,12 +94,11 @@ void main() {
     await tester.pumpAndSettle();
 
     // 5. 切換至「安全」分頁並驗證位置分享必先彈出二次確認對話框
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('安全'),
-      ),
-    );
+    await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.text('我的'),
+    ));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('安全'));
     await tester.pump(const Duration(milliseconds: 200));
     expect(find.text('安全與警報'), findsOneWidget);
     const safetyNote = 'App 不會自動撥打緊急電話。';
@@ -125,7 +123,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('設定'),
+        matching: find.text('我的'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 200));

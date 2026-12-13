@@ -243,12 +243,11 @@ void main() {
     expect(find.text('範例地點'), findsOneWidget);
 
     // 3. 感測頁（2x2 網格自適應大字體）
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('感測'),
-      ),
-    );
+    await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.text('我的'),
+    ));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('感測'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(tester.takeException(), isNull, reason: 'Sensors overflow');
     expect(find.text('即時感測'), findsOneWidget);
@@ -277,12 +276,11 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
 
     // 5. 安全頁
-    await tester.tap(
-      find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text('安全'),
-      ),
-    );
+    await tester.tap(find.descendant(
+      of: find.byType(NavigationBar), matching: find.text('我的'),
+    ));
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('安全'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(tester.takeException(), isNull, reason: 'Safety overflow');
     expect(find.text('安全與警報'), findsOneWidget);
@@ -291,7 +289,7 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('設定'),
+        matching: find.text('我的'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 250));
@@ -306,6 +304,45 @@ void main() {
     // 釋放資源
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();
+  });
+
+  testWidgets('感測頁在平板分割與手機寬度之間保留選取狀態', (tester) async {
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [localDbServiceProvider.overrideWithValue(_EmptyStatsDb())],
+        child: const SmartHelmetHudApp(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.tap(find.text('我的'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('感測'));
+    await tester.pumpAndSettle();
+    for (final width in [840.0, 839.0, 1120.0, 390.0]) {
+      tester.view.physicalSize = Size(width, 800);
+      await tester.pumpAndSettle();
+      expect(find.text('即時感測'), findsOneWidget);
+      if (width >= 840) {
+        expect(
+          tester
+              .widget<NavigationRail>(find.byType(NavigationRail))
+              .selectedIndex,
+          2,
+        );
+      } else {
+        expect(
+          tester
+              .widget<NavigationBar>(find.byType(NavigationBar))
+              .selectedIndex,
+          3,
+        );
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('深色與大字體切換六個主頁可讀且無溢位', (tester) async {
@@ -327,17 +364,21 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 350));
-    for (final label in ['儀表', '導航', '感測', '紀錄', '安全', '設定']) {
-      final tab = find.descendant(
-        of: find.byType(NavigationBar),
-        matching: find.text(label),
-      );
+    for (final label in ['首頁', '導航', '紀錄', '我的', '感測', '安全', '設定']) {
+      final tab = ['設定', '感測', '安全'].contains(label)
+          ? find.text(label)
+          : find.descendant(
+              of: find.byType(NavigationBar),
+              matching: find.text(label),
+            );
       await tester.tap(tab);
       await tester.pump(const Duration(milliseconds: 350));
       expect(Theme.of(tester.element(tab)).brightness, Brightness.dark);
       expect(tester.takeException(), isNull, reason: label);
     }
     final ota = find.text('遠端更新 (OTA)');
+    await tester.ensureVisible(ota);
+    await tester.pumpAndSettle();
     expect(ota.hitTestable(), findsOneWidget);
     await tester.tap(ota);
     await tester.pump(const Duration(milliseconds: 350));
@@ -371,9 +412,11 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('感測'),
+        matching: find.text('我的'),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('感測'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('尚未連接安全帽'), findsOneWidget);
 
@@ -397,9 +440,11 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('安全'),
+        matching: find.text('我的'),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('安全'));
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('未連接安全帽'), findsOneWidget);
 
@@ -424,9 +469,11 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('安全'),
+        matching: find.text('我的'),
       ),
     );
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.tap(find.text('安全'));
     await tester.pump(const Duration(milliseconds: 250));
     await tester.tap(find.text('測試警報'));
     await tester.pumpAndSettle();
@@ -442,17 +489,28 @@ void main() {
     await tester.tap(
       find.descendant(
         of: find.byType(NavigationBar),
-        matching: find.text('儀表'),
+        matching: find.text('首頁'),
       ),
     );
     await tester.pump(const Duration(milliseconds: 250));
     expect(find.text('立即解除 / 靜音'), findsOneWidget);
+
+    final emergency = find.descendant(
+      of: find.byType(NavigationBar),
+      matching: find.text('警報'),
+    );
+    await tester.tap(emergency);
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(find.text('解除警報'), findsOneWidget);
+    await tester.tap(find.text('首頁'));
+    await tester.pump(const Duration(milliseconds: 250));
 
     // 點擊解除警報後橫幅消失
     await tester.tap(find.text('立即解除 / 靜音'));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 350));
     expect(find.text('立即解除 / 靜音'), findsNothing);
+    expect(find.text('我的'), findsOneWidget);
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

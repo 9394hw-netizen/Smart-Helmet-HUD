@@ -58,7 +58,6 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       final viewport =
           _viewportKey.currentContext?.findRenderObject() as RenderBox?;
       final visible =
-          _detailsExpanded &&
           ModalRoute.isCurrentOf(context) != false &&
           mirror != null &&
           mirror.hasSize &&
@@ -156,6 +155,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
         ),
       ),
     );
+    final desktopMonitor = isMacOSPlatform && MediaQuery.sizeOf(context).width >= 1100;
     final app = ref.read(helmetAppProvider);
     final ctrl = ref.read(helmetAppProvider.notifier);
     final t = app.telemetry;
@@ -605,6 +605,12 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     if (!hasAnyUrgentAlarm && app.safetyAdvisories.isNotEmpty)
                       _buildAdvisoryCard(context, app.safetyAdvisories.first),
 
+                    if (desktopMonitor) ...[
+                      const DesktopTelemetryPanel(),
+                      const SizedBox(height: 12),
+                      _mirror(),
+                      const SizedBox(height: AppSpacing.cardGap),
+                    ],
                     // 5. 停車位置記憶卡
                     _buildParkingMemoryCard(context, ref, app, ctrl),
                     const SizedBox(height: AppSpacing.cardGap),
@@ -612,7 +618,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                     // 6. 可展開技術明細（OLED 鏡像、姿態儀、硬體狀態）
                     HudDisclosure(
                       title: '安全帽詳細資訊',
-                      summary: 'OLED 鏡像、姿態與硬體狀態',
+                      summary: desktopMonitor ? '顯示模式、校正與硬體狀態' : 'OLED 鏡像、姿態與硬體狀態',
                       icon: Icons.tune_rounded,
                       initiallyExpanded: _detailsExpanded,
                       onExpansionChanged: (expanded) {
@@ -627,6 +633,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
                                 app,
                                 ctrl,
                                 gpsColor,
+                                desktopMonitor,
                               ),
                             )
                           : const SizedBox.shrink(),
@@ -790,11 +797,36 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
     );
   }
 
+  Widget _mirror() => RepaintBoundary(
+    key: _mirrorKey,
+    child: Consumer(
+      builder: (context, ref, child) {
+        final (frame, connected, stale, demo) = ref.watch(
+          helmetAppProvider.select(
+            (s) => (
+              s.oledFrame,
+              s.ble.isConnected,
+              s.ble.isDataStale,
+              s.isDemoMode,
+            ),
+          ),
+        );
+        return OledMirrorWidget(
+          frame: frame,
+          isConnected: connected,
+          isDataStale: stale,
+          isDemo: demo,
+        );
+      },
+    ),
+  );
+
   List<Widget> _buildHelmetDetails(
     BuildContext context,
     HelmetAppState app,
     HelmetAppController ctrl,
     Color gpsColor,
+    bool desktopMonitor,
   ) {
     final t = app.telemetry;
     final hint = Theme.of(context).hintColor;
@@ -863,29 +895,7 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
       ),
       const SizedBox(height: 12),
       // OLED 128x64 即時鏡像卡片（單一資料來源）
-      RepaintBoundary(
-        key: _mirrorKey,
-        child: Consumer(
-          builder: (context, ref, child) {
-            final (frame, connected, stale, demo) = ref.watch(
-              helmetAppProvider.select(
-                (s) => (
-                  s.oledFrame,
-                  s.ble.isConnected,
-                  s.ble.isDataStale,
-                  s.isDemoMode,
-                ),
-              ),
-            );
-            return OledMirrorWidget(
-              frame: frame,
-              isConnected: connected,
-              isDataStale: stale,
-              isDemo: demo,
-            );
-          },
-        ),
-      ),
+      if (!desktopMonitor) _mirror(),
       const SizedBox(height: 10),
       _buildOledQuickModeBar(context, t, ctrl, app),
       const SizedBox(height: 14),
@@ -1627,6 +1637,86 @@ class _DashboardPageState extends ConsumerState<DashboardPage> {
               fontWeight: FontWeight.w800,
               color: color,
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 桌面常用數據以顯示精度訂閱，避免姿態更新重建整個首頁。
+class DesktopTelemetryPanel extends ConsumerWidget {
+  const DesktopTelemetryPanel({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(
+      helmetAppProvider.select((s) {
+        final fresh = s.isDemoMode || (s.isLiveConnected && !s.ble.isDataStale);
+        final t = fresh ? s.telemetry : null;
+        final gps = s.gpsState;
+        String angle(double? n) =>
+            t?.imuValid == true && n != null && n.isFinite
+            ? '${n.toStringAsFixed(1)}°'
+            : '—';
+        return (
+          roll: angle(t?.rollDeg),
+          pitch: angle(t?.pitchDeg),
+          hz: t != null && s.measuredHz > 0
+              ? '${s.measuredHz.toStringAsFixed(1)} Hz'
+              : '—',
+          gps: gps.rejectedJump
+              ? '定位確認中'
+              : gps.isStale || gps.location == null
+              ? '等待定位'
+              : '${gps.source.labelZh} · ${gps.quality.labelZh}',
+          demo: s.isDemoMode,
+        );
+      }),
+    );
+    final theme = Theme.of(context);
+    return HudCard(
+      title: '即時監控',
+      icon: Icons.monitor_heart_outlined,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            data.demo ? 'Demo · 模擬資料' : data.gps,
+            style: theme.textTheme.bodyMedium,
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              for (final item in [
+                ('左右傾角', data.roll),
+                ('俯仰角', data.pitch),
+                ('更新頻率', data.hz),
+              ])
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.$1,
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          item.$2,
+                          style: theme.textTheme.titleLarge?.copyWith(
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ),
         ],
       ),
