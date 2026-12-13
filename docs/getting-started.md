@@ -21,6 +21,10 @@ flutter run
 
 ## 重現自動化測試
 
+在 macOS 或 Linux 的儲存庫根目錄執行 `bash tools/verify.sh`，即可依序跑完韌體核心、[四組警報情境](hardware.md)、中繼分析、Flutter 分析與測試。已快取相依套件時可用 `bash tools/verify.sh --offline`。腳本遇到錯誤會停止。
+
+### 分開執行主要檢查
+
 從專案根目錄執行。請保留 App 與中繼伺服器的相對路徑，整合測試會啟動本機回環連線。
 
 ```sh

@@ -4,7 +4,7 @@
 
 這個專題把傾倒監測、警報倒數和實體取消鍵放在安全帽內的 ESP32-S3 上。手機負責導航與騎乘紀錄，筆電可以同步查看狀態。即使藍牙中斷，安全帽仍可獨立監測，過期的轉向提示也會從 OLED 上清除。
 
-[設計與除錯紀錄](docs/engineering.md)　·　[執行與測試](docs/getting-started.md)　·　[App](smart_helmet_app/lib)　·　[安全帽韌體](firmware/SmartHelmet_HUD_BLE_v4)　·　[中繼伺服器](relay_server/bin/relay_server.dart)
+[硬體訊號圖與警報實驗](docs/hardware.md)　·　[設計與除錯紀錄](docs/engineering.md)　·　[執行與測試](docs/getting-started.md)　·　[App](smart_helmet_app/lib)　·　[安全帽韌體](firmware/SmartHelmet_HUD_BLE_v4)　·　[中繼伺服器](relay_server/bin/relay_server.dart)
 
 | 騎乘儀表板 | 專注騎乘 | 即時感測 | 安全與警報 |
 |:---:|:---:|:---:|:---:|
@@ -36,6 +36,17 @@ flowchart LR
 | 長途錄製可能遭中斷 | 每累積 250 點分片寫入 SQLite，保留未完成的騎乘草稿 | [資料庫服務](smart_helmet_app/lib/services/database/local_database_service.dart) |
 | 手機換網或筆電睡眠 | 重新探索裝置、建立通道並再次驗證身分，拒絕過期回呼 | [跨裝置連動](smart_helmet_app/lib/services/sync/cross_device_sync_service.dart) · [連線測試](smart_helmet_app/test/cross_device_sync_test.dart) |
 
+## 如果按取消的瞬間，倒數剛好歸零？
+
+在電腦上執行安全帽的警報程式，模擬持續傾斜。第 2.2 秒開始倒數，到了第 17.2 秒，兩組測試的結果分開了。
+
+| 同一時刻收到的輸入 | 程式進入的狀態 |
+|---|---|
+| 倒數到期 | 啟動警報 |
+| 倒數到期，同時收到按鍵訊號 | 優先取消，等待扶正 |
+
+[看四組對照實驗與硬體訊號圖](docs/hardware.md) · [查看測試程式](firmware/tests/alarm_scenarios.cpp)
+
 ## 一個可以重現的改善
 
 把手機縮到 **360 × 640**、字體放大至 **1.35 倍**，再模擬連接四頂名稱很長的安全帽，原先的裝置選單會向下溢出 **352 像素**。改用可捲動的安全區域後，測試會捲到第四頂、按下「設為主」，最後核對被選中的裝置 ID。這讓測試同時驗證畫面和操作結果。
@@ -43,6 +54,8 @@ flowchart LR
 [查看介面實作](smart_helmet_app/lib/features/dashboard/dashboard_page.dart) · [查看可執行的回歸測試](smart_helmet_app/test/runtime_lifecycle_test.dart)
 
 ## 驗證範圍
+
+2026-12-14 在獨立的公開副本執行 [整合驗證腳本](tools/verify.sh)，兩項靜態分析、129 項 Flutter 測試、9 組韌體核心測試與新增的 4 組警報模擬均通過。以下保留原版本的建置紀錄。
 
 App **4.5.2+23** · 韌體 **4.4.0** · 2026-12-12
 
