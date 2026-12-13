@@ -1,0 +1,65 @@
+# 在本機執行與驗證
+
+[回到作品首頁](../README.md) · [設計與除錯紀錄](engineering.md)
+
+## 先看 Demo
+
+公開副本以 Flutter 3.50.1 驗證，Dart SDK 需求見 [pubspec.yaml](../smart_helmet_app/pubspec.yaml)。準備 Flutter SDK 與一部可供 Flutter 執行的裝置。Android 建置環境使用 JDK 21 與 Android SDK 37，Apple 平台需要 macOS、Xcode 與 CocoaPods。
+
+從專案根目錄執行下列指令。
+
+```sh
+cd smart_helmet_app
+flutter pub get
+flutter devices
+flutter run
+```
+
+全新設定預設使用 Demo。先在儀表板開啟「專注騎乘」，再回到「感測」觀察三軸資料及傾角。介面標示 Demo 時，數字來自模擬器。沒有連接實體安全帽也可以瀏覽這些功能。
+
+公開副本排除了私人簽署、地圖金鑰與 Shorebird 發佈設定。部分線上地圖功能需要自行設定服務。iOS 真機需使用自己的簽署團隊與主程式、Widget Bundle ID。一般 Flutter 建置可以執行測試，不會取得原專案的 OTA 更新。
+
+## 重現自動化測試
+
+從專案根目錄執行。請保留 App 與中繼伺服器的相對路徑，整合測試會啟動本機回環連線。
+
+```sh
+dart analyze relay_server/bin/relay_server.dart
+cd smart_helmet_app
+flutter pub get
+flutter analyze
+flutter test -r compact
+cd ..
+c++ -std=c++17 -Ifirmware/SmartHelmet_HUD_BLE_v4 firmware/tests/test_firmware_v4.cpp -o /tmp/helmet-core-test
+/tmp/helmet-core-test
+```
+
+macOS 上的完整 Flutter 測試共 129 項。其他作業系統會略過 Mac 專用案例。C++ 測試在主機執行，不需燒錄安全帽。
+
+如已安裝 Kotlin CLI，可在專案根目錄單獨驗證 Android 探索佇列。
+
+```sh
+cd smart_helmet_app
+kotlinc android/app/src/main/kotlin/tw/smarthelmet/smart_helmet_hud/SerialResolver.kt scripts/tests/SerialResolverTest.kt -include-runtime -d /tmp/helmet-resolver.jar
+java -jar /tmp/helmet-resolver.jar
+```
+
+## Android 公開測試版
+
+在 App 目錄執行，不加入個人地圖金鑰。此設定使用測試簽署，正式發佈需要自己的簽章。
+
+```sh
+SMART_HELMET_PUBLIC_BUILD=1 flutter build apk --release --target-platform android-arm64 --dart-define=NATIVE_MAPS_ENABLED=true
+```
+
+## 硬體與中繼
+
+安全帽端採用 ESP32-S3、MPU6050、GPS、128 × 64 OLED、蜂鳴器及實體取消鍵。韌體入口為 [SmartHelmet_HUD_BLE_v4.ino](../firmware/SmartHelmet_HUD_BLE_v4/SmartHelmet_HUD_BLE_v4.ino)，使用 Arduino ESP32、TinyGPSPlus、Adafruit GFX 及 SSD1306 等函式庫。板型與接線須先對照 [config.h](../firmware/SmartHelmet_HUD_BLE_v4/config.h) 和主程式。
+
+同一區網可直接探索，不必啟動中繼。若要在受控測試網路驗證中繼，從根目錄執行下列指令。
+
+```sh
+dart run relay_server/bin/relay_server.dart --port 8788
+```
+
+預設監聽所有 IPv4 介面，WebSocket 路徑為 `/ws`，健康檢查路徑為 `/health`。測試結束後以 Ctrl+C 停止。對外部署需另外設定 TLS、流量限制與存取管理。
